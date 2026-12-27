@@ -23,6 +23,7 @@ local THEME = {
 	IdleColor = Color3.fromRGB(0, 225, 255),      -- Xanh Cyan khi đang quét
 	LockedColor = Color3.fromRGB(255, 65, 85),    -- Đỏ Neon khi đã khóa
 	PanelBg = Color3.fromRGB(16, 20, 28),         -- Nền tối hiện đại
+	HeaderBg = Color3.fromRGB(22, 28, 40),        -- Nền thanh tiêu đề
 	PanelStroke = Color3.fromRGB(45, 55, 75),     -- Viền bảng điều khiển
 	TextPrimary = Color3.fromRGB(240, 245, 255),
 	TextMuted = Color3.fromRGB(150, 165, 190),
@@ -72,14 +73,12 @@ circleGradient.Transparency = NumberSequence.new({
 })
 circleGradient.Parent = circleStroke
 
--- Hiệu ứng xoay nhẹ vòng tròn FOV
 TweenService:Create(
 	circleGradient,
 	TweenInfo.new(6, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1),
 	{ Rotation = 360 }
 ):Play()
 
--- Chấm tâm ngắm nhỏ ở giữa vòng tròn
 local centerDot = Instance.new("Frame")
 centerDot.Name = "CenterDot"
 centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -127,12 +126,11 @@ local function createCornerBracket(anchorX: number, anchorY: number, posScaleX: 
 	vBar.Parent = holder
 end
 
-createCornerBracket(0, 0, 0, 0) -- Góc trên trái
-createCornerBracket(1, 0, 1, 0) -- Góc trên phải
-createCornerBracket(0, 1, 0, 1) -- Góc dưới trái
-createCornerBracket(1, 1, 1, 1) -- Góc dưới phải
+createCornerBracket(0, 0, 0, 0)
+createCornerBracket(1, 0, 1, 0)
+createCornerBracket(0, 1, 0, 1)
+createCornerBracket(1, 1, 1, 1)
 
--- Tâm chữ thập nhỏ giữa mục tiêu bị khóa
 local lockCross = Instance.new("Frame")
 lockCross.AnchorPoint = Vector2.new(0.5, 0.5)
 lockCross.Position = UDim2.fromScale(0.5, 0.5)
@@ -143,60 +141,180 @@ lockCross.BorderSizePixel = 0
 lockCross.Parent = targetBox
 
 -- ============================================================================
--- 2. BẢNG ĐIỀU KHIỂN NHANH (TƯƠNG THÍCH PC & MOBILE)
+-- 2. BẢNG ĐIỀU KHIỂN CÓ THỂ KÉO THẢ & THU GỌN (PHÍM P HOẶC CHẠM)
 -- ============================================================================
-local toggleMenuBtn = Instance.new("TextButton")
-toggleMenuBtn.Name = "ToggleMenuBtn"
-toggleMenuBtn.AnchorPoint = Vector2.new(1, 0.5)
-toggleMenuBtn.Position = UDim2.new(1, -16, 0.5, 0)
-toggleMenuBtn.Size = UDim2.fromOffset(42, 42)
-toggleMenuBtn.BackgroundColor3 = THEME.PanelBg
-toggleMenuBtn.BackgroundTransparency = 0.15
-toggleMenuBtn.Text = "🎯"
-toggleMenuBtn.TextSize = 20
-toggleMenuBtn.AutoButtonColor = true
-toggleMenuBtn.Parent = screenGui
+local EXPANDED_SIZE = UDim2.fromOffset(220, 165)
+local COLLAPSED_SIZE = UDim2.fromOffset(46, 46)
+local isExpanded = false
 
-local menuBtnCorner = Instance.new("UICorner")
-menuBtnCorner.CornerRadius = UDim.new(0, 10)
-menuBtnCorner.Parent = toggleMenuBtn
+-- Khung chứa chính (di chuyển cả cụm khi kéo)
+local mainWidget = Instance.new("Frame")
+mainWidget.Name = "MainWidget"
+mainWidget.Position = UDim2.new(1, -66, 0.5, -23)
+mainWidget.Size = COLLAPSED_SIZE
+mainWidget.BackgroundColor3 = THEME.PanelBg
+mainWidget.BackgroundTransparency = 0.08
+mainWidget.ClipsDescendants = true
+mainWidget.Parent = screenGui
 
-local menuBtnStroke = Instance.new("UIStroke")
-menuBtnStroke.Thickness = 1.5
-menuBtnStroke.Color = THEME.IdleColor
-menuBtnStroke.Parent = toggleMenuBtn
+local widgetCorner = Instance.new("UICorner")
+widgetCorner.CornerRadius = UDim.new(0, 12)
+widgetCorner.Parent = mainWidget
 
--- Bảng cài đặt trượt ra
-local settingsPanel = Instance.new("Frame")
-settingsPanel.Name = "SettingsPanel"
-settingsPanel.AnchorPoint = Vector2.new(1, 0.5)
-settingsPanel.Position = UDim2.new(1, -66, 0.5, 0)
-settingsPanel.Size = UDim2.fromOffset(210, 155)
-settingsPanel.BackgroundColor3 = THEME.PanelBg
-settingsPanel.BackgroundTransparency = 0.1
-settingsPanel.Visible = false
-settingsPanel.Parent = screenGui
+local widgetStroke = Instance.new("UIStroke")
+widgetStroke.Thickness = 1.6
+widgetStroke.Color = THEME.IdleColor
+widgetStroke.Parent = mainWidget
 
-local panelCorner = Instance.new("UICorner")
-panelCorner.CornerRadius = UDim.new(0, 12)
-panelCorner.Parent = settingsPanel
+-- Trạng thái 1: Nút tròn thu gọn
+local collapsedBtn = Instance.new("TextButton")
+collapsedBtn.Name = "CollapsedBtn"
+collapsedBtn.Size = UDim2.fromScale(1, 1)
+collapsedBtn.BackgroundTransparency = 1
+collapsedBtn.Text = "🎯"
+collapsedBtn.TextSize = 22
+collapsedBtn.Visible = true
+collapsedBtn.Parent = mainWidget
 
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Thickness = 1.5
-panelStroke.Color = THEME.PanelStroke
-panelStroke.Parent = settingsPanel
+-- Trạng thái 2: Nội dung khi mở rộng
+local expandedContent = Instance.new("Frame")
+expandedContent.Name = "ExpandedContent"
+expandedContent.Size = EXPANDED_SIZE
+expandedContent.BackgroundTransparency = 1
+expandedContent.Visible = false
+expandedContent.Parent = mainWidget
 
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Size = UDim2.new(1, -20, 0, 28)
-titleLabel.Position = UDim2.fromOffset(12, 6)
-titleLabel.BackgroundTransparency = 1
-titleLabel.Font = Enum.Font.GothamBold
-titleLabel.Text = "TARGET LOCK"
-titleLabel.TextColor3 = THEME.IdleColor
-titleLabel.TextSize = 13
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.Parent = settingsPanel
+-- Thanh tiêu đề (Kéo để di chuyển, ấn để thu gọn)
+local headerBar = Instance.new("TextButton")
+headerBar.Name = "HeaderBar"
+headerBar.Size = UDim2.new(1, 0, 0, 34)
+headerBar.BackgroundColor3 = THEME.HeaderBg
+headerBar.AutoButtonColor = false
+headerBar.Text = ""
+headerBar.Parent = expandedContent
 
+local headerTitle = Instance.new("TextLabel")
+headerTitle.Size = UDim2.new(1, -45, 1, 0)
+headerTitle.Position = UDim2.fromOffset(12, 0)
+headerTitle.BackgroundTransparency = 1
+headerTitle.Font = Enum.Font.GothamBold
+headerTitle.Text = "TARGET LOCK [P]"
+headerTitle.TextColor3 = THEME.IdleColor
+headerTitle.TextSize = 12
+headerTitle.TextXAlignment = Enum.TextXAlignment.Left
+headerTitle.Parent = headerBar
+
+local minimizeIcon = Instance.new("TextLabel")
+minimizeIcon.AnchorPoint = Vector2.new(1, 0.5)
+minimizeIcon.Position = UDim2.new(1, -10, 0.5, 0)
+minimizeIcon.Size = UDim2.fromOffset(22, 22)
+minimizeIcon.BackgroundColor3 = Color3.fromRGB(32, 40, 56)
+minimizeIcon.Font = Enum.Font.GothamBold
+minimizeIcon.Text = "—"
+minimizeIcon.TextColor3 = THEME.TextPrimary
+minimizeIcon.TextSize = 12
+minimizeIcon.Parent = headerBar
+
+local minIconCorner = Instance.new("UICorner")
+minIconCorner.CornerRadius = UDim.new(0, 6)
+minIconCorner.Parent = minimizeIcon
+
+-- Hàm chuyển đổi giữa Thu gọn <-> Mở rộng
+local function setWidgetExpanded(expand: boolean)
+	isExpanded = expand
+	local targetSize = if expand then EXPANDED_SIZE else COLLAPSED_SIZE
+
+	if expand then
+		collapsedBtn.Visible = false
+		expandedContent.Visible = true
+		widgetStroke.Color = THEME.PanelStroke
+	else
+		expandedContent.Visible = false
+		collapsedBtn.Visible = true
+		widgetStroke.Color = if TargetLockModule.Enabled then THEME.IdleColor else THEME.PanelStroke
+	end
+
+	-- Giữ khung không bị tràn khỏi cạnh phải màn hình khi mở rộng
+	local camera = workspace.CurrentCamera
+	if camera then
+		local viewport = camera.ViewportSize
+		local nextWidth = targetSize.X.Offset
+		local nextHeight = targetSize.Y.Offset
+		local clampedX = math.clamp(mainWidget.AbsolutePosition.X, 8, math.max(8, viewport.X - nextWidth - 8))
+		local clampedY = math.clamp(mainWidget.AbsolutePosition.Y, 8, math.max(8, viewport.Y - nextHeight - 8))
+		mainWidget.Position = UDim2.fromOffset(clampedX, clampedY)
+	end
+
+	TweenService:Create(
+		mainWidget,
+		TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = targetSize }
+	):Play()
+end
+
+-- Hàm hỗ trợ vừa Kéo thả (Drag) vừa Ấn (Click) cho một nút
+local function bindDragAndClick(handle: GuiObject, onClick: () -> ())
+	local dragging = false
+	local moved = false
+	local dragStartPos = Vector2.zero
+	local widgetStartPos = Vector2.zero
+
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
+			widgetStartPos = mainWidget.AbsolutePosition
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStartPos
+			if delta.Magnitude > 5 then
+				moved = true
+			end
+			if moved then
+				local camera = workspace.CurrentCamera
+				local maxX = if camera then camera.ViewportSize.X - mainWidget.AbsoluteSize.X - 8 else 1920
+				local maxY = if camera then camera.ViewportSize.Y - mainWidget.AbsoluteSize.Y - 8 else 1080
+				local newX = math.clamp(widgetStartPos.X + delta.X, 8, math.max(8, maxX))
+				local newY = math.clamp(widgetStartPos.Y + delta.Y, 8, math.max(8, maxY))
+				mainWidget.Position = UDim2.fromOffset(newX, newY)
+			end
+		end
+	end)
+
+	handle.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if dragging and not moved then
+				onClick()
+			end
+			dragging = false
+		end
+	end)
+end
+
+-- Ấn vào nút tròn để mở, ấn vào thanh tiêu đề để thu gọn (kéo cả 2 đều di chuyển được)
+bindDragAndClick(collapsedBtn, function()
+	setWidgetExpanded(true)
+end)
+
+bindDragAndClick(headerBar, function()
+	setWidgetExpanded(false)
+end)
+
+-- Phím tắt 'P' để đóng / mở nhanh
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.P then
+		setWidgetExpanded(not isExpanded)
+	end
+end)
+
+-- Các nút tùy chọn bên trong bảng mở rộng
 local function createToggleRow(text: string, posY: number, initialState: boolean, callback: (boolean) -> ())
 	local state = initialState
 
@@ -205,7 +323,7 @@ local function createToggleRow(text: string, posY: number, initialState: boolean
 	rowBtn.Position = UDim2.fromOffset(12, posY)
 	rowBtn.BackgroundColor3 = Color3.fromRGB(26, 32, 44)
 	rowBtn.Text = ""
-	rowBtn.Parent = settingsPanel
+	rowBtn.Parent = expandedContent
 
 	local rCorner = Instance.new("UICorner")
 	rCorner.CornerRadius = UDim.new(0, 6)
@@ -240,32 +358,34 @@ local function createToggleRow(text: string, posY: number, initialState: boolean
 	end)
 end
 
-createToggleRow("Khóa mục tiêu", 38, TargetLockModule.Enabled, function(newState)
+createToggleRow("Khóa mục tiêu", 42, TargetLockModule.Enabled, function(newState)
 	TargetLockModule.SetEnabled(newState)
-	menuBtnStroke.Color = if newState then THEME.IdleColor else THEME.PanelStroke
+	if not isExpanded then
+		widgetStroke.Color = if newState then THEME.IdleColor else THEME.PanelStroke
+	end
 end)
 
-createToggleRow("Khóa NPC / Quái", 72, TargetLockModule.LockNPC, function(newState)
+createToggleRow("Khóa NPC / Quái", 76, TargetLockModule.LockNPC, function(newState)
 	TargetLockModule.LockNPC = newState
 end)
 
--- Thanh trượt chỉnh bán kính FOV (Hỗ trợ cả chuột & cảm ứng)
+-- Thanh trượt chỉnh bán kính FOV
 local sliderLabel = Instance.new("TextLabel")
 sliderLabel.Size = UDim2.new(1, -24, 0, 18)
-sliderLabel.Position = UDim2.fromOffset(12, 106)
+sliderLabel.Position = UDim2.fromOffset(12, 112)
 sliderLabel.BackgroundTransparency = 1
 sliderLabel.Font = Enum.Font.GothamMedium
 sliderLabel.Text = `Bán kính FOV: {TargetLockModule.FOVRadius}`
 sliderLabel.TextColor3 = THEME.TextMuted
 sliderLabel.TextSize = 11
 sliderLabel.TextXAlignment = Enum.TextXAlignment.Left
-sliderLabel.Parent = settingsPanel
+sliderLabel.Parent = expandedContent
 
 local sliderBg = Instance.new("Frame")
 sliderBg.Size = UDim2.new(1, -24, 0, 8)
-sliderBg.Position = UDim2.fromOffset(12, 130)
+sliderBg.Position = UDim2.fromOffset(12, 136)
 sliderBg.BackgroundColor3 = Color3.fromRGB(30, 38, 52)
-sliderBg.Parent = settingsPanel
+sliderBg.Parent = expandedContent
 
 local sBgCorner = Instance.new("UICorner")
 sBgCorner.CornerRadius = UDim.new(1, 0)
@@ -308,10 +428,6 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-toggleMenuBtn.MouseButton1Click:Connect(function()
-	settingsPanel.Visible = not settingsPanel.Visible
-end)
-
 -- ============================================================================
 -- 3. LOGIC QUÉT & CACHE HIỆU NĂNG CAO
 -- ============================================================================
@@ -337,27 +453,23 @@ local function registerNPC(instance: Instance)
 	end
 end
 
-local function setupEnemiesCache()
+task.spawn(function()
 	local enemiesFolder = workspace:WaitForChild("Enemies", 10)
 	if not enemiesFolder then
 		return
 	end
-
 	for _, child in ipairs(enemiesFolder:GetChildren()) do
 		registerNPC(child)
 	end
-
 	enemiesFolder.ChildAdded:Connect(function(child)
 		task.defer(registerNPC, child)
 	end)
-
 	enemiesFolder.ChildRemoved:Connect(function(child)
 		if child:IsA("Model") then
 			npcCache[child] = nil
 		end
 	end)
-end
-task.spawn(setupEnemiesCache)
+end)
 
 local sharedRayParams = RaycastParams.new()
 sharedRayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -481,6 +593,7 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 
+	local center = Vector2.new(camera.ViewportSize.X * 0.5, camera.ViewportSize.Y * 0.5)
 	local target = findBestTarget(camera)
 	TargetLockModule.LockedTarget = target
 
